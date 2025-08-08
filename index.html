@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<title>Snake DJ — Spotify Previews con instrucciones</title>
+<style>
+  body { background: #111; color: white; font-family: sans-serif; text-align: center; margin: 0 10px; }
+  canvas { background: #000; display: block; margin: 20px auto; }
+  input, select, button { margin: 5px; padding: 8px; font-size: 1rem; }
+  #playlistInput { display: none; }
+  #instructions {
+    background: #222; 
+    padding: 15px; 
+    margin-bottom: 20px; 
+    border-radius: 8px; 
+    max-width: 700px; 
+    margin-left: auto; 
+    margin-right: auto;
+    text-align: left;
+    font-size: 0.9rem;
+    line-height: 1.4;
+  }
+  a { color: #66ccff; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<h1>Snake DJ 🎵</h1>
+
+<div id="instructions">
+  <h2>Cómo usar este juego</h2>
+  <ol>
+    <li>Consigue un <strong>token de acceso</strong> en la consola oficial de Spotify:
+      <br><a href="https://developer.spotify.com/console/get-playlist-tracks/" target="_blank" rel="noopener">https://developer.spotify.com/console/get-playlist-tracks/</a>
+      <br><br>
+      - Haz clic en <em>"Get Token"</em>.<br>
+      - Selecciona los scopes:<br>
+      &nbsp;&nbsp;&nbsp;&bull; <code>playlist-read-private</code><br>
+      &nbsp;&nbsp;&nbsp;&bull; <code>playlist-read-collaborative</code><br>
+      &nbsp;&nbsp;&nbsp;&bull; <code>user-library-read</code> (para usar tus “Me gusta”)<br>
+      - Clic en <em>"Request Token"</em> y copia el token generado (string largo).
+    </li>
+    <li>Pega el token en el campo <em>"Token de acceso Spotify"</em> de abajo.</li>
+    <li>Elige si quieres jugar con una <em>playlist pública</em> o tus <em>“Me gusta”</em> (guardadas).</li>
+    <li>
+      Si eliges <strong>playlist pública</strong>, pon el <strong>ID de la playlist</strong> (es la cadena en la URL después de <code>/playlist/</code>).<br>
+      Ejemplo URL: <code>https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M</code><br>
+      ID = <code>37i9dQZF1DXcBWIGoYBM5M</code>
+    </li>
+    <li>Haz clic en <strong>Iniciar Juego</strong>.</li>
+    <li>Controla la serpiente con las flechas del teclado (↑↓←→) y come las canciones para escuchar sus previews de 30 segundos.</li>
+  </ol>
+  <p><em>Nota:</em> El token dura unos minutos; si deja de funcionar, genera uno nuevo.</p>
+</div>
+
+<p>Introduce tu token de Spotify</p>
+<input id="token" placeholder="Token de acceso Spotify" style="width: 80%;" />
+
+<p>Elige la fuente de canciones:</p>
+<select id="sourceSelect">
+  <option value="playlist">Playlist pública</option>
+  <option value="saved">Tus 'Me gusta'</option>
+</select>
+
+<div id="playlistInput">
+  <input id="playlist" placeholder="ID de playlist (ej: 37i9dQZF1DXcBWIGoYBM5M)" style="width: 80%;" />
+</div>
+
+<button id="startBtn">Iniciar Juego</button>
+
+<canvas id="game" width="600" height="400"></canvas>
+
+<script>
+const ctx = document.getElementById("game").getContext("2d");
+const grid = 20;
+let snake, dir, food, tracks = [];
+let audio = new Audio();
+let gameInterval;
+
+function resetGame() {
+  snake = [{x:5, y:5}];
+  dir = {x:1, y:0};
+  placeFood();
+}
+
+function placeFood() {
+  let t = tracks[Math.floor(Math.random() * tracks.length)];
+  food = {
+    x: Math.floor(Math.random() * (600 / grid)),
+    y: Math.floor(Math.random() * (400 / grid)),
+    track: t
+  };
+}
+
+function playPreview(url) {
+  if (url) {
+    audio.src = url;
+    audio.play();
+  }
+}
+
+function update() {
+  let head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+
+  if (head.x < 0) head.x = 600/grid - 1;
+  if (head.x >= 600/grid) head.x = 0;
+  if (head.y < 0) head.y = 400/grid - 1;
+  if (head.y >= 400/grid) head.y = 0;
+
+  snake.unshift(head);
+
+  if (head.x === food.x && head.y === food.y) {
+    playPreview(food.track.preview_url);
+    placeFood();
+  } else {
+    snake.pop();
+  }
+}
+
+function draw() {
+  ctx.clearRect(0,0,600,400);
+
+  ctx.fillStyle = "lime";
+  snake.forEach(s => ctx.fillRect(s.x * grid, s.y * grid, grid-2, grid-2));
+
+  ctx.fillStyle = "red";
+  ctx.fillRect(food.x * grid, food.y * grid, grid-2, grid-2);
+}
+
+function loop() {
+  update();
+  draw();
+}
+
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowUp" && dir.y === 0) dir = {x:0, y:-1};
+  if (e.key === "ArrowDown" && dir.y === 0) dir = {x:0, y:1};
+  if (e.key === "ArrowLeft" && dir.x === 0) dir = {x:-1, y:0};
+  if (e.key === "ArrowRight" && dir.x === 0) dir = {x:1, y:0};
+});
+
+async function fetchPlaylistTracks(token, playlistId) {
+  let res = await fetch(`https://api.spotify.com/v1/playlists/${playlistId}/tracks`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  let data = await res.json();
+  return data.items
+    .map(i => i.track)
+    .filter(t => t.preview_url);
+}
+
+async function fetchSavedTracks(token) {
+  let res = await fetch(`https://api.spotify.com/v1/me/tracks?limit=50`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  let data = await res.json();
+  return data.items
+    .map(i => i.track)
+    .filter(t => t.preview_url);
+}
+
+document.getElementById("sourceSelect").addEventListener("change", e => {
+  if (e.target.value === "playlist") {
+    document.getElementById("playlistInput").style.display = "block";
+  } else {
+    document.getElementById("playlistInput").style.display = "none";
+  }
+});
+
+document.getElementById("startBtn").addEventListener("click", async () => {
+  if (gameInterval) clearInterval(gameInterval);
+
+  const token = document.getElementById("token").value.trim();
+  if (!token) {
+    alert("Por favor ingresa tu token de acceso Spotify.");
+    return;
+  }
+
+  const source = document.getElementById("sourceSelect").value;
+  if (source === "playlist") {
+    const playlistId = document.getElementById("playlist").value.trim();
+    if (!playlistId) {
+      alert("Por favor ingresa el ID de la playlist.");
+      return;
+    }
+    tracks = await fetchPlaylistTracks(token, playlistId);
+  } else {
+    tracks = await fetchSavedTracks(token);
+  }
+
+  if (tracks.length === 0) {
+    alert("No se encontraron canciones con preview en la fuente seleccionada.");
+    return;
+  }
+
+  resetGame();
+  gameInterval = setInterval(loop, 120);
+});
+</script>
+</body>
+</html>
